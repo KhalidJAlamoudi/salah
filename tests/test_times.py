@@ -5,7 +5,7 @@ PrayTimes (declination + equation of time + hour angles). Tolerance is one
 minute, which covers float rounding and the 2-iteration refinement.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -78,6 +78,53 @@ def test_high_latitude_london_summer():
     pt = _times(date(2026, 6, 21), LONDON, method="mwl")
     order = [pt[n] for n in PRAYERS]
     assert order == sorted(order)
+
+
+@pytest.mark.parametrize("rule,fajr_share,isha_share", [
+    ("night-split", 18 / 60, 17 / 60),
+    ("angle-based", 18 / 60, 17 / 60),
+    ("seventh", 1 / 7, 1 / 7),
+    ("middle", 1 / 2, 1 / 2),
+])
+def test_high_latitude_twilight_rules(rule, fajr_share, isha_share):
+    day = date(2026, 6, 21)
+    lat, lon, tz = LONDON
+    pt = compute(day, lat, lon, ZoneInfo(tz), high_lat=rule)
+    night = pt["sunrise"] + timedelta(days=1) - pt["maghrib"]
+    assert (pt["sunrise"] - pt["fajr"]) / night == pytest.approx(fajr_share)
+    assert (pt["isha"] - pt["maghrib"]) / night == pytest.approx(isha_share)
+    if rule == "night-split":
+        assert pt == _times(day, LONDON, "mwl")
+    if rule == "middle":
+        assert pt["isha"].date() == day + timedelta(days=1)
+
+
+def test_default_night_split_keeps_clock_times_on_the_requested_date():
+    day = date(2026, 6, 21)
+    pt = compute(day, 60.2, 24.94, ZoneInfo("Europe/Helsinki"))
+    assert pt["isha"].date() == day
+    assert _minutes(pt["isha"]) == 16
+
+
+def test_angle_based_bounds_long_twilight_even_when_angles_are_reached():
+    day = date(2026, 5, 20)
+    lat, lon, tz = LONDON
+    base = _times(day, LONDON, "mwl")
+    bounded = compute(day, lat, lon, ZoneInfo(tz), high_lat="angle-based")
+    assert bounded["fajr"] > base["fajr"]
+    assert bounded["isha"] < base["isha"]
+
+
+def test_high_latitude_rule_preserves_fixed_isha_interval():
+    lat, lon, tz = LONDON
+    pt = compute(date(2026, 6, 21), lat, lon, ZoneInfo(tz), get_method("makkah"),
+                 high_lat="middle")
+    assert pt["isha"] - pt["maghrib"] == timedelta(minutes=90)
+
+
+def test_unknown_high_latitude_rule():
+    with pytest.raises(ValueError, match="unknown high-latitude rule"):
+        compute(date(2026, 6, 21), 51.5, 0, ZoneInfo("Europe/London"), high_lat="other")
 
 
 def test_fajr_gets_earlier_across_spring():

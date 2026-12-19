@@ -101,9 +101,29 @@ your mosque for the start of a prayer.
 ## Accuracy
 
 Times come from the same solar geometry used by PrayTimes-based calculators and
-are within a minute in the test suite. High-latitude cities (above ~48°) where
-the sun never reaches the twilight angle fall back to a proportional night
-split.
+are within a minute in the test suite.
+
+### High-latitude twilight
+
+On short summer nights the sun may never reach the Fajr or Isha angle.
+Choose the convention used by your local community. There is no single
+rule for all locations.
+
+```console
+salah --city london --high-lat seventh 2026-06-21
+```
+
+| `--high-lat` | How the time is estimated |
+| --- | --- |
+| `night-split` (default) | Fill missing times using the prayer's angle divided by 60 as a fraction of the night. |
+| `angle-based` | Use the same fraction as a limit even when twilight is long enough to reach the angle. |
+| `seventh` | Use one seventh of the night for missing times, placing them closer to sunrise and sunset. |
+| `middle` | Use the midpoint of the night for missing times. This leaves the shortest gap between Isha and the next Fajr. |
+
+Fajr is measured back from sunrise and Isha forward from sunset. A fixed
+Isha interval still takes precedence. All four rules need a sunrise and a
+sunset to define the night. On polar days without either, the command
+reports the affected date.
 
 ## Development
 

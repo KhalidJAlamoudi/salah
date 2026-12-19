@@ -13,7 +13,7 @@ from .cities import CITIES
 from .cli_shared import LABELS, fmt_time
 from .config import Config, load, save
 from .methods import MADHABS, METHODS, get_method
-from .times import compute
+from .times import HIGH_LAT_RULES, compute
 from .watch import notify, run_watch, upcoming
 
 
@@ -181,6 +181,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-notify", action="store_true",
                    help="with --watch, don't send desktop notifications")
     p.add_argument("--month", metavar="YYYY-MM", help="month calendar")
+    p.add_argument("--high-lat", choices=HIGH_LAT_RULES, default="night-split",
+                   help="high-latitude twilight rule (default: night-split)")
     p.add_argument("--set", action="store_true", help="save location/settings as defaults")
     p.add_argument("--show-config", action="store_true", help="print stored config")
     p.add_argument("--cities", action="store_true", help="list built-in cities")
@@ -230,6 +232,12 @@ def main(argv=None) -> int:
     day = args.date or today
     now = datetime.now(tz)
 
+    def compute_for_day(d):
+        try:
+            return compute(d, lat, lon, tz, method_obj, madhab, offsets, high_lat=args.high_lat)
+        except ValueError as exc:
+            raise SystemExit(f"error: {exc}") from None
+
     if args.month:
         year, month = map(int, args.month.split("-"))
         if not 1 <= month <= 12:
@@ -239,7 +247,7 @@ def main(argv=None) -> int:
         rows = []
         d = first
         while d < nxt:
-            pt = compute(d, lat, lon, tz, method_obj, madhab, offsets)
+            pt = compute_for_day(d)
             rows.append({"date": d.isoformat(),
                          **{k: _fmt(v, fmt) for k, v in pt.items()}})
             d += timedelta(days=1)
@@ -253,9 +261,6 @@ def main(argv=None) -> int:
         return 0
 
     if args.watch:
-        def compute_for_day(d):
-            return compute(d, lat, lon, tz, method_obj, madhab, offsets)
-
         stream = sys.stdout
         try:
             run_watch(
@@ -271,13 +276,13 @@ def main(argv=None) -> int:
             stream.flush()
         return 0
 
-    pt = compute(day, lat, lon, tz, method_obj, madhab, offsets)
+    pt = compute_for_day(day)
 
     if args.next:
         target_day, target_pt = day, pt
         if day == today and not any(target_pt[n] > now for n in ("fajr", "dhuhr", "asr", "maghrib", "isha")):
             target_day = today + timedelta(days=1)
-            target_pt = compute(target_day, lat, lon, tz, method_obj, madhab, offsets)
+            target_pt = compute_for_day(target_day)
         name = next(n for n in ("fajr", "dhuhr", "asr", "maghrib", "isha") if target_pt[n] > now)
         dt = target_pt[name]
         if args.json:
