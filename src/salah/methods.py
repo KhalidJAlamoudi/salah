@@ -7,7 +7,7 @@ Angle sets follow the widely published PrayTimes convention.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Dict, Optional
 
 
@@ -20,6 +20,17 @@ class Method:
     isha_minutes: Optional[int] = None
     maghrib_angle: Optional[float] = None
     maghrib_minutes: Optional[int] = None
+
+    def with_angles(self, fajr: Optional[float], isha: Optional[float]) -> Method:
+        """Override only the requested angles, retaining other preset rules."""
+        if fajr is None and isha is None:
+            return self
+        return replace(
+            self, key="custom", name="Custom",
+            fajr_angle=self.fajr_angle if fajr is None else fajr,
+            isha_angle=self.isha_angle if isha is None else isha,
+            isha_minutes=self.isha_minutes if isha is None else None,
+        )
 
 
 METHODS: Dict[str, Method] = {
