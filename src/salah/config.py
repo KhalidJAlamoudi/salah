@@ -19,6 +19,8 @@ class Config:
     madhab: str = "shafi"
     format: str = "24h"  # "24h" or "12h"
     offsets: Optional[dict] = None
+    fajr_angle: Optional[float] = None
+    isha_angle: Optional[float] = None
 
 
 def config_path() -> Path:

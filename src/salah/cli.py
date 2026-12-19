@@ -68,8 +68,21 @@ def _parse_offsets(raw):
     return offsets
 
 
+def _angles(args, config: Config):
+    fajr, isha = args.fajr_angle, args.isha_angle
+    if args.method is None and args.city in (None, config.city):
+        if fajr is None:
+            fajr = config.fajr_angle
+        if isha is None:
+            isha = config.isha_angle
+    for flag, value in (("--fajr-angle", fajr), ("--isha-angle", isha)):
+        if value is not None and (type(value) not in (int, float) or not 0 <= value <= 25):
+            raise SystemExit(f"error: {flag} must be between 0 and 25 degrees")
+    return fajr, isha
+
+
 def _resolve(args, config: Config):
-    """Return (lat, lon, tz_name, method_key, madhab)."""
+    """Return (lat, lon, tz_name, method, madhab)."""
     if (args.lat is None) != (args.lon is None):
         raise SystemExit("error: --lat and --lon must be given together")
 
@@ -104,10 +117,10 @@ def _resolve(args, config: Config):
     if madhab not in MADHABS:
         raise SystemExit(f"error: unknown madhab {madhab!r}, use one of {', '.join(MADHABS)}")
     try:
-        get_method(method)
+        method_obj = get_method(method).with_angles(*_angles(args, config))
     except ValueError as exc:
         raise SystemExit(f"error: {exc}") from None
-    return float(lat), float(lon), tz_name, method, madhab
+    return float(lat), float(lon), tz_name, method_obj, madhab
 
 
 def _fmt_mode(args, config: Config) -> str:
@@ -170,6 +183,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--city", help="built-in city name (see --cities)")
     p.add_argument("--tz", help="IANA timezone, e.g. Asia/Riyadh (default: system)")
     p.add_argument("--method", "-m", help=f"calculation method: {', '.join(sorted(METHODS))}")
+    p.add_argument("--fajr-angle", type=float, metavar="DEG", help="override Fajr angle (0 to 25 degrees)")
+    p.add_argument("--isha-angle", type=float, metavar="DEG", help="override Isha angle (0 to 25 degrees)")
     p.add_argument("--madhab", help="asr shadow length: shafi (default) or hanafi")
     p.add_argument("--format", "-f", help="12h or 24h output")
     p.add_argument("--offset", action="append", metavar="PRAYER=MIN",
@@ -200,6 +215,7 @@ def main(argv=None) -> int:
         return 0
 
     if args.set:
+        config.fajr_angle, config.isha_angle = _angles(args, config)
         if args.city:
             if args.city not in CITIES:
                 raise SystemExit(f"error: unknown city {args.city!r}; see --cities")
@@ -220,9 +236,8 @@ def main(argv=None) -> int:
         print(f"saved {path}")
         return 0
 
-    lat, lon, tz_name, method, madhab = _resolve(args, config)
+    lat, lon, tz_name, method_obj, madhab = _resolve(args, config)
     fmt = _fmt_mode(args, config)
-    method_obj = get_method(method)
     tz = _load_tz(tz_name)
     offsets = dict(config.offsets or {})
     offsets.update(_parse_offsets(args.offset))

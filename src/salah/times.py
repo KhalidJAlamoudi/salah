@@ -151,7 +151,7 @@ def compute(
         )
         raw["isha"] = (
             _sun_angle_time(jd, lat, method.isha_angle, seeds["isha"], False)
-            if method.isha_angle
+            if method.isha_angle is not None
             else None
         )
         seeds = {k: (_fix_hour(v) / 24.0 if v is not None else seeds[k]) for k, v in raw.items()}

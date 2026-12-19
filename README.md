@@ -63,9 +63,19 @@ salah --watch                                    # live countdown, notifies at e
 salah --month 2026-03 --city cairo               # full month table
 salah --city london --format 12h                 # 12-hour clock
 salah --city makkah --offset fajr=2              # nudge one prayer by 2 min
+salah --city london --fajr-angle 17 --isha-angle 16
 ```
 
-Custom method angles are a one-liner from Python:
+Use either angle or both, in degrees below the horizon from 0 to 25.
+An omitted angle keeps the selected method's rule. For example, changing
+only Fajr in Makkah keeps Isha at 90 minutes after Maghrib. An explicit
+`--isha-angle` replaces that interval.
+
+Add `--set` to save the angles with your city. An explicit `--method` or
+a different `--city` skips the saved angles. To return to a preset, run
+`salah --set --city london --method mwl` with your city and method.
+
+Python callers can pass a custom `Method` to `compute()`.
 
 ```python
 from datetime import date
