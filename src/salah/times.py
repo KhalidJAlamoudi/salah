@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from .methods import Method, get_method
 
 PRAYERS = ("fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha")
+HIGH_LAT_RULES = ("night-split", "angle-based", "seventh", "middle")
 
 
 def _fix_angle(angle: float) -> float:
@@ -114,6 +115,14 @@ def _to_datetime(day: date, hours: float, tz: ZoneInfo) -> datetime:
     return base + timedelta(hours=hours)
 
 
+def _twilight_interval(night: float, angle: float, rule: str) -> float:
+    if rule == "middle":
+        return night / 2
+    if rule == "seventh":
+        return night / 7
+    return night * angle / 60.0
+
+
 def compute(
     day: date,
     lat: float,
@@ -122,8 +131,11 @@ def compute(
     method: Method = None,
     madhab: str = "shafi",
     offsets: Optional[dict] = None,
+    high_lat: str = "night-split",
 ) -> PrayerTimes:
     """Compute prayer times for one day at (lat, lon) in timezone `tz`."""
+    if high_lat not in HIGH_LAT_RULES:
+        raise ValueError(f"unknown high-latitude rule {high_lat!r}")
     method = method or get_method("mwl")
     offsets = offsets or {}
 
@@ -157,30 +169,37 @@ def compute(
         seeds = {k: (_fix_hour(v) / 24.0 if v is not None else seeds[k]) for k, v in raw.items()}
 
     sunset = _sun_angle_time(jd, lat, 0.833, seeds["maghrib"], False)
+    if sunset is None or raw["sunrise"] is None:
+        raise ValueError(f"{day}: high-latitude rules require both sunrise and sunset")
 
     # Maghrib defaults to sunset; methods may use an angle or fixed minutes instead
     if raw["maghrib"] is None:
         raw["maghrib"] = sunset
-    if method.maghrib_minutes is not None and sunset is not None:
+    if method.maghrib_minutes is not None:
         raw["maghrib"] = sunset + method.maghrib_minutes / 60.0
-    if method.isha_minutes is not None and raw["maghrib"] is not None:
+    if method.isha_minutes is not None:
         raw["isha"] = raw["maghrib"] + method.isha_minutes / 60.0
 
     # shift from solar to local clock time
+    utc_offset = tz.utcoffset(datetime(day.year, day.month, day.day)) or timedelta()
+    offset_hours = utc_offset.total_seconds() / 3600.0
     for name, hours in raw.items():
         if hours is not None:
-            raw[name] = hours + (tz.utcoffset(datetime(day.year, day.month, day.day)) or timedelta()).total_seconds() / 3600.0 - lon / 15.0
+            raw[name] = hours + offset_hours - lon / 15.0
 
-    # high-latitude fallback: never let fajr/isha run past the night boundaries
-    if sunset is not None and raw["sunrise"] is not None:
-        sunset_h = sunset + (tz.utcoffset(datetime(day.year, day.month, day.day)) or timedelta()).total_seconds() / 3600.0 - lon / 15.0
-        sunrise_h = raw["sunrise"]
-        night = (sunrise_h + 24.0) - sunset_h
-        if raw["fajr"] is None:
-            raw["fajr"] = sunrise_h - night * method.fajr_angle / 60.0
-        if raw["isha"] is None:
-            if raw["maghrib"] is not None:
-                raw["isha"] = sunset_h + night * method.isha_angle / 60.0
+    # Angle-based also caps long twilight when the sun reaches the angle.
+    sunrise_h, sunset_h = raw["sunrise"], sunset + offset_hours - lon / 15.0
+    night = sunrise_h + 24.0 - sunset_h
+    adjusted = set()
+    dawn = sunrise_h - _twilight_interval(night, method.fajr_angle, high_lat)
+    if raw["fajr"] is None or (high_lat == "angle-based" and raw["fajr"] < dawn):
+        raw["fajr"] = dawn
+        adjusted.add("fajr")
+    if method.isha_minutes is None and method.isha_angle is not None:
+        dusk = sunset_h + _twilight_interval(night, method.isha_angle, high_lat)
+        if raw["isha"] is None or (high_lat == "angle-based" and raw["isha"] > dusk):
+            raw["isha"] = dusk
+            adjusted.add("isha")
 
     # user minute offsets
     for name, minutes in offsets.items():
@@ -189,7 +208,10 @@ def compute(
 
     times = {}
     for name in PRAYERS:
-        hours = raw[name] % 24.0
+        # Keep legacy dates for night-split. New estimates can cross midnight.
+        hours = raw[name]
+        if high_lat == "night-split" or name not in adjusted:
+            hours %= 24.0
         dt = _to_datetime(day, hours, tz)
         times[name] = dt
     return PrayerTimes(date=day, times=times)

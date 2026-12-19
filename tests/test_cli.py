@@ -65,6 +65,25 @@ def test_month_calendar():
     assert len(rows) == 28
 
 
+def test_high_latitude_rule_applies_to_day_and_calendar():
+    args = ("--city", "london", "--high-lat", "middle", "--json")
+    day = run(*args, "2026-06-21")
+    assert day.returncode == 0, day.stderr
+    times = json.loads(day.stdout)["times"]
+    assert times["isha"].startswith("2026-06-22T")
+    month = run(*args, "--month", "2026-06")
+    assert month.returncode == 0, month.stderr
+    assert json.loads(month.stdout)[20]["isha"] == times["isha"][11:16]
+
+
+def test_missing_sunrise_and_sunset_give_a_clear_error():
+    r = run("--lat", "78.22", "--lon", "15.65", "--tz", "Europe/Oslo",
+            "--high-lat", "middle", "2026-06-21")
+    assert r.returncode != 0
+    assert "sunrise" in r.stderr and "sunset" in r.stderr
+    assert "Traceback" not in r.stderr
+
+
 def test_bad_offset_errors():
     r = run("--city", "makkah", "--offset", "nope=5")
     assert r.returncode != 0
