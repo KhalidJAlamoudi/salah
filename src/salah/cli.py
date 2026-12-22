@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from . import __version__
 from .cities import CITIES
 from .cli_shared import LABELS, fmt_time
+from .completion import SHELLS, completion_script
 from .config import Config, load, save
 from .methods import MADHABS, METHODS, get_method
 from .times import compute
@@ -184,12 +185,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--set", action="store_true", help="save location/settings as defaults")
     p.add_argument("--show-config", action="store_true", help="print stored config")
     p.add_argument("--cities", action="store_true", help="list built-in cities")
+    p.add_argument("--completion", choices=SHELLS, help="print a shell completion script and exit")
     p.add_argument("--version", action="version", version=f"salah {__version__}")
     return p
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    if args.completion:
+        print(completion_script(args.completion))
+        return 0
+
     config = load()
 
     if args.cities:

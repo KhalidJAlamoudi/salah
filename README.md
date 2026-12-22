@@ -105,6 +105,41 @@ are within a minute in the test suite. High-latitude cities (above ~48°) where
 the sun never reaches the twilight angle fall back to a proportional night
 split.
 
+## Shell completion
+
+`salah --completion SHELL` prints a script for Bash, Zsh or Fish. It needs no saved
+location. The script completes options and built-in values for `--city`,
+`--method` (`-m`), `--madhab` and `--format` (`-f`) without running `salah` on
+each Tab press. Regenerate it after upgrading to pick up new cities or methods.
+
+**Bash** — save the script:
+
+```bash
+mkdir -p ~/.local/share/salah
+salah --completion bash > ~/.local/share/salah/completion.bash
+```
+
+Add `source ~/.local/share/salah/completion.bash` to `~/.bashrc`.
+
+**Zsh** — save the script:
+
+```zsh
+mkdir -p ~/.local/share/salah
+salah --completion zsh > ~/.local/share/salah/completion.zsh
+```
+
+Add `source ~/.local/share/salah/completion.zsh` to `~/.zshrc` after completion
+initialization (`autoload -Uz compinit && compinit` if not already configured).
+
+**Fish** — save it in Fish's completions directory for automatic loading:
+
+```fish
+mkdir -p ~/.config/fish/completions
+salah --completion fish > ~/.config/fish/completions/salah.fish
+```
+
+Open a new shell, type `salah --city ku` and press Tab.
+
 ## Development
 
 ```console
